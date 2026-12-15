@@ -1,0 +1,100 @@
+{
+  "name": "@klaudestudio/numeric-text",
+  "version": "0.1.0",
+  "description": "SwiftUI's numericText content transition for the web: digits and letters roll, blur and stagger like iOS. Zero dependencies, any framework.",
+  "keywords": [
+    "swiftui",
+    "ios",
+    "apple",
+    "apple-design",
+    "web-components",
+    "custom-elements",
+    "react",
+    "numeric-text",
+    "content-transition",
+    "counter",
+    "odometer",
+    "number-animation",
+    "rolling-numbers",
+    "text-animation"
+  ],
+  "homepage": "https://kit.klaude.studio/numeric-text",
+  "bugs": {
+    "url": "https://github.com/klaudestudio/numeric-text/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/klaudestudio/numeric-text.git"
+  },
+  "license": "MIT",
+  "author": {
+    "name": "Klaude Studio",
+    "url": "https://x.com/briedbotato"
+  },
+  "type": "module",
+  "sideEffects": [
+    "./dist/element.js"
+  ],
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./core": {
+      "types": "./dist/core.d.ts",
+      "default": "./dist/core.js"
+    },
+    "./element": {
+      "types": "./dist/element.d.ts",
+      "default": "./dist/element.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "default": "./dist/react.js"
+    },
+    "./SKILL.md": "./SKILL.md",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "SKILL.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "build": "tsup && node scripts/use-client.mjs",
+    "dev": "tsup --watch",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "size": "node scripts/size.mjs",
+    "prepublishOnly": "pnpm build && pnpm test && pnpm typecheck && pnpm size"
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "@types/react": "^19.3.3",
+    "esbuild": "^0.28.2",
+    "react": "^19.3.1",
+    "tsup": "^8.5.1",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "packageManager": "pnpm@12.29.0",
+  "publishConfig": {
+    "access": "public"
+  }
+}
