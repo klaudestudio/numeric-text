@@ -48,5 +48,7 @@ npm i @klaudestudio/numeric-text
 ## Links
 
 - Docs and full API: README.md in this package, or https://github.com/klaudestudio/numeric-text
-- Playground and comparison with SwiftUI: https://kit.klaude.studio/numeric-text
-- Author: Klaude Studio (https://x.com/briedbotato)
+- Docs site: https://numeric-text.klaude.studio/docs
+- Examples and playground: https://numeric-text.klaude.studio
+- Comparison with SwiftUI: https://numeric-text.klaude.studio/#compare
+- Author: Klaude Studio by briedbotato (https://x.com/briedbotato)

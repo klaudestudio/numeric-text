@@ -5,7 +5,7 @@ SwiftUI's `.contentTransition(.numericText())` for the web. When the text change
 <p align="center"><img src="media/demo.gif" alt="SwiftUI in the iOS Simulator above, this package in Safari below" width="440"></p>
 <p align="center"><sub>Top: SwiftUI in the iOS Simulator. Bottom: this package in Safari, captured at the same moments.</sub></p>
 
-**[Playground and frame-by-frame comparison with SwiftUI → kit.klaude.studio/numeric-text](https://kit.klaude.studio/numeric-text)**
+**[Examples and playground](https://numeric-text.klaude.studio)** · **[Docs](https://numeric-text.klaude.studio/docs)** · **[Frame-by-frame comparison with SwiftUI](https://numeric-text.klaude.studio/#compare)**
 
 [![npm](https://img.shields.io/npm/v/@klaudestudio/numeric-text?color=171717&label=npm)](https://www.npmjs.com/package/@klaudestudio/numeric-text)
 ![gzip](https://img.shields.io/badge/gzip-5.3%20kB-171717)
@@ -180,7 +180,7 @@ What SwiftUI does, and so what this package does:
 - **An interrupted glyph keeps going.** It blends from its current position into leaving, while the next one arrives.
 - **Kept suffixes slide** with the layout, and the width animates on SwiftUI's default spring.
 
-Measured in Safari: single digits are at the noise floor. That floor is the difference you get before anything moves, because iOS and macOS render the same font slightly differently. Longer strings average about 1.3× the floor. Every score, plus filmstrips of Apple and this package side by side, is at **[kit.klaude.studio/numeric-text](https://kit.klaude.studio/numeric-text)**.
+Measured in Safari: single digits are at the noise floor. That floor is the difference you get before anything moves, because iOS and macOS render the same font slightly differently. Longer strings average about 1.3× the floor. You can step through six of the transitions next to SwiftUI, frame by frame, at **[numeric-text.klaude.studio/#compare](https://numeric-text.klaude.studio/#compare)**.
 
 ## Accessibility
 
@@ -210,8 +210,7 @@ The package ships a [`SKILL.md`](./SKILL.md), which you can also import from `@k
 
 ## Author
 
-Made by **Klaude Studio**. Follow [@briedbotato on X](https://x.com/briedbotato).
-Part of **KlaudeKit**, Apple's UI details rebuilt for the web: [kit.klaude.studio](https://kit.klaude.studio).
+Made by **Klaude Studio** by [briedbotato](https://x.com/briedbotato).
 Sister packages: [`@klaudestudio/corners`](https://github.com/klaudestudio/corners), [`@klaudestudio/scroll-edge`](https://github.com/klaudestudio/scroll-edge), [`@klaudestudio/springs`](https://github.com/klaudestudio/springs).
 
 ## License

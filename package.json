@@ -18,7 +18,7 @@
     "rolling-numbers",
     "text-animation"
   ],
-  "homepage": "https://kit.klaude.studio/numeric-text",
+  "homepage": "https://numeric-text.klaude.studio",
   "bugs": {
     "url": "https://github.com/klaudestudio/numeric-text/issues"
   },
@@ -28,7 +28,7 @@
   },
   "license": "MIT",
   "author": {
-    "name": "Klaude Studio",
+    "name": "Klaude Studio by briedbotato",
     "url": "https://x.com/briedbotato"
   },
   "type": "module",
