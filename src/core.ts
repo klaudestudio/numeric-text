@@ -48,13 +48,21 @@ export const DEFAULT_MOTION: MotionConfig = {
 
 let segmenter: Intl.Segmenter | null | undefined;
 
-/** Split into user-perceived characters. */
+const ARABIC = /^(?=\p{L})\p{Script_Extensions=Arabic}/u;
+/** Ends in a letter that doesn't join the next one, or in a zero-width non-joiner. */
+const ENDS = /(?:[\u0621-\u0625\u0627\u0629\u062f-\u0632\u0648\u0671-\u0677\u0688-\u0699\u06c0\u06c3-\u06cb\u06cd\u06cf\u06d2-\u06d5\u06ee\u06ef]\p{M}*|\u200c)$/u;
+
+/** Split into the pieces that roll: user-perceived characters, with joined Arabic letters kept together. */
 export function graphemes(text: string): string[] {
   if (segmenter === undefined) {
     const Seg = (Intl as unknown as { Segmenter?: typeof Intl.Segmenter }).Segmenter;
     segmenter = Seg ? new Seg(undefined, { granularity: "grapheme" }) : null;
   }
-  return segmenter ? Array.from(segmenter.segment(text), (s) => s.segment) : Array.from(text);
+  const parts = segmenter ? Array.from(segmenter.segment(text), (s) => s.segment) : Array.from(text);
+  // Arabic letters that join are drawn as one shape: browsers can't be trusted to keep it when they're apart
+  for (let i = parts.length - 1; i > 0; i--)
+    if (ARABIC.test(parts[i]!) && ARABIC.test(parts[i - 1]!) && !ENDS.test(parts[i - 1]!)) parts.splice(i - 1, 2, parts[i - 1]! + parts[i]!);
+  return parts;
 }
 
 export type Diff = {
@@ -85,18 +93,54 @@ export function diff(from: string, to: string): Diff {
   return { prefix, suffix, from: a, to: b };
 }
 
-const numeric = (s: string) => {
-  const m = s.replace(/[^\d.,\-−]/g, "").replace(/[,]/g, "").replace("−", "-");
-  const v = parseFloat(m);
-  return Number.isFinite(v) ? v : null;
-};
+// Arabic-Indic, Persian and Devanagari digits, and the Arabic separators, as ASCII
+const ascii = (s: string) =>
+  s
+    .replace(/[٠-٩۰-۹०-९]/g, (ch) => String(ch.charCodeAt(0) >= 0x966 ? ch.charCodeAt(0) - 0x966 : ch.charCodeAt(0) & 15))
+    .replace(/٬/g, ",")
+    .replace(/٫/g, ".");
+
+/** Reads one run of digits and separators. More than one number when it isn't a single value ("1.2.3"). */
+function parseRun(run: string): number[] {
+  const s = run.replace(/[\u00a0\u202f'’]/g, "");
+  const seps = s.match(/[.,]/g) ?? [];
+  const last = seps[seps.length - 1];
+  if (!last) return [Number(s)];
+  if (seps.some((x) => x !== last)) {
+    // both kinds: the last one is the decimal point ("1,234.50", "1.234,50")
+    const i = s.lastIndexOf(last);
+    return [Number(`${s.slice(0, i).replace(/[.,]/g, "")}.${s.slice(i + 1)}`)];
+  }
+  const groups = s.split(last);
+  const grouped = groups[0] !== "0" && groups[0]!.length < 4 && groups.slice(1).every((g) => g.length === 3);
+  if (seps.length > 1) return grouped ? [Number(groups.join(""))] : groups.map(Number);
+  // a lone separator: "1,234" is grouping, "0,25" and "1.234" are decimals
+  return [Number(grouped && last === "," ? groups.join("") : groups.join("."))];
+}
+
+/** Every number in the text, in order. A "-" is a sign only when it doesn't follow a letter or digit. */
+function numbers(text: string): number[] {
+  const out: number[] = [];
+  const s = ascii(text);
+  for (const m of s.matchAll(/\d(?:[\d.,\u00a0\u202f'’]*\d)?/g)) {
+    let i = m.index - 1;
+    if (/\p{Sc}/u.test(s[i] ?? "")) i--; // "-$5"
+    const negative =
+      s[i] === "(" ? s[m.index + m[0].length] === ")" : /[-−]/.test(s[i] ?? "") && !/[\p{L}\p{N}]/u.test(s[i - 1] ?? "");
+    const [first, ...rest] = parseRun(m[0]);
+    out.push(negative ? -first! : first!, ...rest);
+  }
+  return out;
+}
 
 /** `true` when glyphs should roll upward (value went up). */
 export function rollsUp(from: string, to: string, trend: Trend = "auto"): boolean {
   if (trend !== "auto") return trend === "up";
-  const a = numeric(from);
-  const b = numeric(to);
-  return a === null || b === null ? true : b >= a;
+  const a = numbers(from);
+  const b = numbers(to);
+  // the first number that differs decides: "9:59" → "10:00", "3 of 10" → "4 of 10"
+  for (let i = 0; i < a.length && i < b.length; i++) if (a[i] !== b[i]) return b[i]! > a[i]!;
+  return true;
 }
 
 /**
@@ -105,6 +149,7 @@ export function rollsUp(from: string, to: string, trend: Trend = "auto"): boolea
  */
 export function spring(t: number, duration: number, bounce: number): number {
   if (t <= 0) return 0;
+  if (!(duration > 0)) return 1;
   const w0 = (2 * Math.PI) / duration;
   const zeta = bounce >= 0 ? 1 - bounce : 1 / Math.max(1e-6, 1 + bounce);
   if (zeta >= 1) {
@@ -127,9 +172,11 @@ export function settleTime(duration: number, bounce: number, eps = 0.001): numbe
   let v = settled.get(key);
   if (v === undefined) {
     let last = 0;
-    for (let t = 0; t < 4; t += 1 / 240) if (Math.abs(1 - spring(t, duration, bounce)) > eps) last = t;
+    // long springs need longer than 4 s; stopping early would end them with a jump
+    const max = Math.max(4, duration * 8);
+    for (let t = 0; t < max; t += 1 / 240) if (Math.abs(1 - spring(t, duration, bounce)) > eps) last = t;
     if (settled.size > 256) settled.clear();
-    settled.set(key, (v = Math.min(4, last + 1 / 240)));
+    settled.set(key, (v = last + 1 / 240));
   }
   return v;
 }

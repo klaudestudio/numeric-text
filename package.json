@@ -1,6 +1,6 @@
 {
   "name": "@klaudestudio/numeric-text",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "SwiftUI's numericText content transition for the web: digits and letters roll, blur and stagger like iOS. Zero dependencies, any framework.",
   "keywords": [
     "swiftui",
@@ -69,6 +69,7 @@
     "build": "tsup && node scripts/use-client.mjs",
     "dev": "tsup --watch",
     "test": "vitest run",
+    "test:all": "BROWSERS=chromium,firefox,webkit vitest run",
     "typecheck": "tsc --noEmit",
     "size": "node scripts/size.mjs",
     "prepublishOnly": "pnpm build && pnpm test && pnpm typecheck && pnpm size"
@@ -84,8 +85,12 @@
   "devDependencies": {
     "@types/node": "^20.19.43",
     "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitest/browser-playwright": "^4.1.12",
     "esbuild": "^0.28.2",
+    "playwright": "1.66.1",
     "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "tsup": "^8.5.1",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12"

@@ -2,9 +2,9 @@
 import { build } from "esbuild";
 import { gzipSync } from "node:zlib";
 import { existsSync } from "node:fs";
-const BUDGET = 4096; // bytes, gzipped
+const BUDGET = 6144; // bytes, gzipped
 let fail = false;
-for (const entry of ["index", "element"]) {
+for (const entry of ["index", "element", "react"]) {
   const f = `dist/${entry}.js`;
   if (!existsSync(f)) { console.log(`     ${entry}: not built (run pnpm build)`); fail = true; continue; }
   const out = await build({ entryPoints: [f], bundle: true, minify: true, write: false, format: "esm", external: ["react"], logLevel: "silent" });

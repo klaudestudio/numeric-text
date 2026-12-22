@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_MOTION, curveTiming, diff, rollsUp, spring, springEasing, staggerDelay } from "../src/core";
+import { DEFAULT_MOTION, curveTiming, diff, graphemes, rollsUp, settleTime, spring, springEasing, staggerDelay } from "../src/core";
 import { readFileSync } from "node:fs";
 
 describe("diff (SwiftUI keeps a prefix and a suffix only)", () => {
@@ -20,6 +20,27 @@ describe("direction", () => {
   it("rolls up when the number grows", () => expect(rollsUp("9", "10")).toBe(true));
   it("rolls down when it shrinks", () => expect(rollsUp("1,000", "999")).toBe(false));
   it("defaults to up for words", () => expect(rollsUp("Hello", "World")).toBe(true));
+  const cases: [string, string, boolean][] = [
+    ["0,5", "0,25", false],
+    ["1.234,50 €", "999,00 €", false],
+    ["$1,234.50", "$1,235.00", true],
+    ["No. 9", "No. 10", true],
+    ["Dec-9", "Dec-10", true],
+    ["10-20", "10-15", false],
+    ["9:59", "10:00", true],
+    ["3 of 10", "4 of 10", true],
+    ["-5", "-3", true],
+    ["−$5", "$4", true],
+    ["$ -5", "$ -9", false],
+    ["($5)", "$4", true],
+    ["1\u202f234,50", "999,00", false],
+    ["1,234,567", "1,234,566", false],
+    ["v1.9.0", "v1.10.0", true],
+    ["0.125", "0.25", true],
+    ["٩", "٣", false],
+    ["९", "१०", true],
+  ];
+  it.each(cases)("%s → %s", (from, to, up) => expect(rollsUp(from, to)).toBe(up));
   it("honours an explicit trend", () => expect(rollsUp("1", "2", "down")).toBe(false));
 });
 
@@ -37,6 +58,14 @@ describe("spring", () => {
     expect(easing.startsWith("linear(0,")).toBe(true);
     expect(easing.endsWith(",1)")).toBe(true);
     expect(seconds).toBeGreaterThan(0.4);
+  });
+});
+
+describe("long springs", () => {
+  it("run until they settle instead of stopping at 4 s", () => {
+    const t = settleTime(4, 0.472);
+    expect(t).toBeGreaterThan(4);
+    expect(Math.abs(1 - spring(t, 4, 0.472))).toBeLessThan(0.002);
   });
 });
 
@@ -99,5 +128,16 @@ describe("fitted motion", () => {
             expect(a.length).toBe(c.length);
             a.forEach((v, i) => expect(Math.abs(v - c[i]!)).toBeLessThan(1e-3));
           }
+  });
+});
+
+describe("joined scripts", () => {
+  it("keeps joined Arabic letters together", () => {
+    expect(graphemes("مرحبا ١٢")).toEqual(["مر", "حبا", " ", "١", "٢"]);
+    expect(graphemes("سلام")).toEqual(["سلا", "م"]);
+    expect(graphemes("می\u200cروم")).toEqual(["می\u200c", "ر", "و", "م"]);
+  });
+  it("leaves other scripts alone", () => {
+    expect(graphemes("שלום 1")).toEqual(["ש", "ל", "ו", "ם", " ", "1"]);
   });
 });

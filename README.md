@@ -8,12 +8,14 @@ SwiftUI's `.contentTransition(.numericText())` for the web. When the text change
 **[Playground and frame-by-frame comparison with SwiftUI → kit.klaude.studio/numeric-text](https://kit.klaude.studio/numeric-text)**
 
 [![npm](https://img.shields.io/npm/v/@klaudestudio/numeric-text?color=171717&label=npm)](https://www.npmjs.com/package/@klaudestudio/numeric-text)
-![gzip](https://img.shields.io/badge/gzip-2.7%20kB-171717)
+![gzip](https://img.shields.io/badge/gzip-5.3%20kB-171717)
 ![dependencies](https://img.shields.io/badge/dependencies-0-171717)
 
 - **Measured, not eyeballed.** Every curve is fitted to SwiftUI frames recorded at 120 fps in the iOS 26 Simulator.
 - **Any framework.** It ships as a custom element, a React component, and a plain function that works on any element.
-- **Light.** About 2.9 kB gzipped, with no dependencies and no `requestAnimationFrame` loop. Everything runs on the Web Animations API.
+- **Light.** About 5.3 kB gzipped (5.8 kB for the custom element), with no dependencies and no `requestAnimationFrame` loop. Everything runs on the Web Animations API.
+- **Interruptible.** Change the value mid-roll and the glyphs carry on from where they are, as in SwiftUI. Nothing snaps or restarts.
+- **Idle when nobody's looking.** Off-screen elements and background tabs swap the text instead of animating it.
 - **Plain text at rest.** Glyphs are split into spans only while they move, so selection, copy, kerning and SSR all behave normally.
 
 ## Contents
@@ -97,7 +99,8 @@ The custom element works anywhere. Import `@klaudestudio/numeric-text/element` o
 | --- | --- | --- |
 | `value` | `string \| number` | Set it to animate to new text. Works as an attribute or a property. |
 | `trend` | `"auto" \| "up" \| "down"` | Roll direction. Works as an attribute or a property. |
-| `options` (property) | `NumericTextOptions` | Any of the options below. |
+| `rollstart`, `rollend` (events) | `CustomEvent` | They bubble. `detail` is the same as for `onRollStart` and `onRollEnd` below. |
+| `options` (property) | `NumericTextOptions` | Any of the options below. Assigning it replaces the previous options. The `trend` attribute wins over `options.trend`. |
 
 The `/element` entry registers the tag on import. It also exports `KkNumericText` and `defineNumericText(tag?)`, if you want to register it under another name.
 
@@ -107,8 +110,10 @@ The `/element` entry registers the tag on import. It also exports `KkNumericText
 type NumericTextProps = NumericTextOptions & {
   value: string | number;
   as?: "span" | "div" | "p" | "h1" | "h2" | "h3" | "strong"; // default "span"
-} & /* any <span> props */;
+} & /* any <span> props, and `ref` */;
 ```
+
+Removing an option prop puts its default back.
 
 ### `createNumericText(element, options?)`
 
@@ -119,9 +124,10 @@ function createNumericText(host: HTMLElement, options?: NumericTextOptions): Num
 
 type NumericTextHandle = {
   update(value: string | number): void;      // animate to new text
+  set(value: string | number): void;         // change the text without animating
   readonly value: string;                     // current (formatted) text
   configure(options: NumericTextOptions): void;
-  destroy(): void;                            // stop and leave plain text
+  destroy(): void;                            // stop, leave plain text; later updates just swap it
 };
 ```
 
@@ -129,12 +135,15 @@ type NumericTextHandle = {
 
 | Option | Default | Notes |
 | --- | --- | --- |
-| `trend` | `"auto"` | `"up"` or `"down"` set the roll direction. `"auto"` compares the values when you pass numbers. With strings it compares the numbers inside the old and new text, and rolls up when there are none to compare. |
+| `trend` | `"auto"` | `"up"` or `"down"` set the roll direction. `"auto"` compares the values when you pass numbers. With strings it compares the first number that differs between the old and new text, and rolls up when there are none to compare. A lone separator is ambiguous: `1,234` is read as a thousand, `1.234` as a decimal, so pass numbers for locales like `de-DE`. |
 | `format` | none | `Intl.NumberFormatOptions`, used when `value` is a number. |
 | `locale` | browser | Passed to `Intl.NumberFormat`. |
-| `duration` | `0.5` | Seconds. Matches SwiftUI's default animation, and every curve scales with it. |
+| `duration` | `0.5` | Seconds. Matches SwiftUI's default animation, and every curve scales with it. `0` turns the animation off. |
 | `stagger` | `0.18` | Seconds between the first and the last changed glyph. |
 | `respectReducedMotion` | `true` | With `prefers-reduced-motion: reduce`, the text just swaps. |
+| `wrap` | `false` | Lets long text wrap at its container's edge. An inline element becomes `inline-block`. |
+| `onRollStart` | none | `({ from, to }) => void`, when glyphs start to move. Not called when the text just swaps. |
+| `onRollEnd` | none | `({ value, animated }) => void`, once per roll, when the element holds plain text again. `animated` is `false` when the text just swapped: off-screen, reduced motion, `duration: 0`. An interrupted roll ends once, with the last value. |
 | `motion` | fitted | `{ exit?, enter? }`: replaces the fitted per-property curves. This is an escape hatch; see `DEFAULT_MOTION`. |
 
 ### Lower-level exports
@@ -144,7 +153,7 @@ These come from `@klaudestudio/numeric-text`, or from `/core` with no DOM code.
 | Export | What it does |
 | --- | --- |
 | `diff(from, to)` | Returns `{ prefix, suffix, from, to }`: the shared leading and trailing graphemes, and what's left of each string. |
-| `graphemes(text)` | Splits text into user-perceived characters with `Intl.Segmenter`. |
+| `graphemes(text)` | Splits text into the pieces that roll: user-perceived characters (`Intl.Segmenter`), with joined Arabic letters kept together. |
 | `rollsUp(from, to, trend?)` | The direction rule described under `trend`. |
 | `spring(t, duration, bounce)` | Position of a SwiftUI `.spring(duration:bounce:)` at `t` seconds. |
 | `settleTime(duration, bounce)` | Seconds until that spring stays within 0.1 % of its target. |
@@ -168,26 +177,31 @@ What SwiftUI does, and so what this package does:
 - **The leaving glyph** rises about 0.4 em (or drops, when the value goes down), shrinks to about 0.45×, blurs, and is gone after about 230 ms.
 - **The arriving glyph** starts about 0.37 em below at roughly a third of its size. It rises with a slight overshoot and is sharp after about 250 ms.
 - **Glyphs start left to right by position.** The last changed glyph starts about 180 ms after the first.
+- **An interrupted glyph keeps going.** It blends from its current position into leaving, while the next one arrives.
 - **Kept suffixes slide** with the layout, and the width animates on SwiftUI's default spring.
 
 Measured in Safari: single digits are at the noise floor. That floor is the difference you get before anything moves, because iOS and macOS render the same font slightly differently. Longer strings average about 1.3× the floor. Every score, plus filmstrips of Apple and this package side by side, is at **[kit.klaude.studio/numeric-text](https://kit.klaude.studio/numeric-text)**.
 
 ## Accessibility
 
-- While it animates, the element gets `aria-label` set to the new value, and the moving glyphs are `aria-hidden`. Screen readers only ever hear the final value.
+- While it animates, the element holds the new value as real (transparent) text, and the moving glyphs are `aria-hidden`. Your own `aria-label`, if any, is left alone.
 - `prefers-reduced-motion: reduce` turns the animation into a plain swap. Pass `respectReducedMotion: false` to opt out.
 - Between animations the element holds plain text, so it can be selected, copied and found with find-in-page.
 
 ## Browser support
 
-Current Safari, Chrome, Edge and Firefox. The animation needs the Web Animations API, the individual `translate` and `scale` properties, and `linear()` easing (Safari 17.2+, Chrome 113+, Firefox 112+). Where `Intl.Segmenter` is missing, it falls back to splitting by code point.
+Current Safari, Chrome, Edge and Firefox. The animation needs the Web Animations API, the individual `translate` and `scale` properties, and `linear()` easing (Safari 17.2+, Chrome 113+, Firefox 112+). Older browsers swap the text without animating. Where `Intl.Segmenter` is missing, it falls back to splitting by code point.
 
 ## Gotchas
 
 - **Style it like normal text.** Font, size, colour and weight are inherited, and it sits on the baseline inline.
 - **Pass the text you want to show,** or pass a number together with `format`. Don't format the number yourself and also pass `format`.
 - **Tabular figures are up to you.** SwiftUI doesn't force them, so neither does this. Add `font-variant-numeric: tabular-nums` if you want a fixed width.
-- **A new value mid-animation** finishes the running animation at once, then starts from there.
+- **Your CSS stays yours.** Only `white-space: pre` is set on the element, so the text doesn't wrap unless you pass `wrap`. It keeps its own `display`, `position`, padding and alignment.
+- **Updates apply in a microtask.** Several in the same tick become one transition, and many elements are measured in one layout pass. `value` is up to date right away.
+- **Line breaks count.** `"Total\n1,234"` shows on two lines. In HTML source, whitespace is collapsed as usual.
+- **Off-screen means outside the viewport.** Something scrolled out of view inside a smaller scrolling box still animates.
+- **Arabic rolls by joined letters.** SwiftUI rolls single letters there; browsers draw them wrongly once they're apart.
 - **Don't wrap the value** in your own keyed element or animate it with another library. Just change `value`.
 
 ## For AI coding agents

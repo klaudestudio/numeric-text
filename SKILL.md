@@ -5,7 +5,7 @@ description: Animate changing numbers/text like SwiftUI's .contentTransition(.nu
 
 # @klaudestudio/numeric-text
 
-Rolls changed glyphs like SwiftUI's `numericText` transition: it keeps the common prefix and suffix, staggers left to right by position, and shrinks and blurs leaving glyphs as they lift away while new ones rise from below. Zero dependencies, about 2.9 kB gz, WAAPI only.
+Rolls changed glyphs like SwiftUI's `numericText` transition: it keeps the common prefix and suffix, staggers left to right by position, and shrinks and blurs leaving glyphs as they lift away while new ones rise from below. Zero dependencies, about 5.3 kB gz, WAAPI only.
 
 ## Install
 
@@ -29,13 +29,17 @@ npm i @klaudestudio/numeric-text
 ## Options
 
 - `value`: a string or number. Numbers go through `Intl.NumberFormat(locale, format)`.
-- `trend`: `auto` (the default; it compares the values when you pass numbers, otherwise the numbers in the text, so pass numbers with `format` for locales like `de-DE`), `up` or `down`. This sets which way glyphs roll.
+- `trend`: `auto` (the default; it compares the values when you pass numbers, otherwise the first number that differs in the text, so pass numbers with `format` for locales like `de-DE`), `up` or `down`. This sets which way glyphs roll.
 - `duration` (default 0.5 s, SwiftUI's default) scales the whole animation. `stagger` (default 0.18 s) is the total left-to-right spread.
 - `respectReducedMotion` defaults to true.
+- `wrap` (default false) lets long text wrap in its container. Line breaks in a value are always kept.
+- `onRollStart({ from, to })` and `onRollEnd({ value, animated })`; the custom element also sends bubbling `rollstart` and `rollend` events.
 
 ## Rules
 
-- Style it like normal text: font, size and colour are inherited. It works inline and keeps the baseline.
+- Style it like normal text: font, size and colour are inherited. It works inline and keeps the baseline. Only `white-space` is set on the element; it keeps its own `display`, so a `span` stays inline (add `inline-block` if it needs vertical margins).
+- Off-screen elements swap without animating, so there's no need for your own visibility checks.
+- Update it as often as you like: a change mid-roll carries on from the current pose.
 - Pass the **formatted** string you want shown, or a number with `format`. Don't hand-format the number and also pass `format`.
 - For tabular counters, add `font-variant-numeric: tabular-nums` yourself. SwiftUI doesn't force it, so the package doesn't either.
 - Initial content is server-rendered text. In React the first render prints the value, and later values animate.
