@@ -132,10 +132,10 @@ describe("fitted motion", () => {
 });
 
 describe("joined scripts", () => {
-  it("keeps joined Arabic letters together", () => {
-    expect(graphemes("مرحبا ١٢")).toEqual(["مر", "حبا", " ", "١", "٢"]);
-    expect(graphemes("سلام")).toEqual(["سلا", "م"]);
-    expect(graphemes("می\u200cروم")).toEqual(["می\u200c", "ر", "و", "م"]);
+  it("keeps Arabic words whole", () => {
+    expect(graphemes("مرحبا ١٢")).toEqual(["مرحبا", " ", "١", "٢"]);
+    expect(graphemes("سلام")).toEqual(["سلام"]);
+    expect(graphemes("می\u200cروم")).toEqual(["می\u200cروم"]);
   });
   it("leaves other scripts alone", () => {
     expect(graphemes("שלום 1")).toEqual(["ש", "ל", "ו", "ם", " ", "1"]);

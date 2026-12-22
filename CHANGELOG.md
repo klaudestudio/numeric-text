@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+**Fixed**
+
+- Arabic words roll as a whole. In some fonts, Apple's Arabic ones among them, they used to shift by a few pixels at the start and end of a roll.
+
 ## 0.2.0
 
 **Added**

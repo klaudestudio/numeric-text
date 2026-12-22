@@ -65,6 +65,8 @@ const pairs = (list: [string, string[]][]) =>
 
 describe("starts and ends exactly where the plain text is", () => {
   it.each(pairs(CASES))("%s", (_, from, to) => check(from, to));
+  // a font that kerns Arabic (on Apple systems; others fall back to one of their own)
+  it.each(pairs(RTL))("kerned Arabic: %s", (_, from, to) => check(from, to, 'display:block;font-family:"Geeza Pro","Noto Naskh Arabic",serif'));
   it.each(pairs(RTL))("right to left: %s", (_, from, to) => check(from, to, "display:block", "direction:rtl;width:900px"));
 });
 

@@ -49,19 +49,17 @@ export const DEFAULT_MOTION: MotionConfig = {
 let segmenter: Intl.Segmenter | null | undefined;
 
 const ARABIC = /^(?=\p{L})\p{Script_Extensions=Arabic}/u;
-/** Ends in a letter that doesn't join the next one, or in a zero-width non-joiner. */
-const ENDS = /(?:[\u0621-\u0625\u0627\u0629\u062f-\u0632\u0648\u0671-\u0677\u0688-\u0699\u06c0\u06c3-\u06cb\u06cd\u06cf\u06d2-\u06d5\u06ee\u06ef]\p{M}*|\u200c)$/u;
 
-/** Split into the pieces that roll: user-perceived characters, with joined Arabic letters kept together. */
+/** Split into the pieces that roll: user-perceived characters, with Arabic words kept whole. */
 export function graphemes(text: string): string[] {
   if (segmenter === undefined) {
     const Seg = (Intl as unknown as { Segmenter?: typeof Intl.Segmenter }).Segmenter;
     segmenter = Seg ? new Seg(undefined, { granularity: "grapheme" }) : null;
   }
   const parts = segmenter ? Array.from(segmenter.segment(text), (s) => s.segment) : Array.from(text);
-  // Arabic letters that join are drawn as one shape: browsers can't be trusted to keep it when they're apart
+  // Arabic letters join and tuck under each other, and no browser keeps that up once they're apart
   for (let i = parts.length - 1; i > 0; i--)
-    if (ARABIC.test(parts[i]!) && ARABIC.test(parts[i - 1]!) && !ENDS.test(parts[i - 1]!)) parts.splice(i - 1, 2, parts[i - 1]! + parts[i]!);
+    if (ARABIC.test(parts[i]!) && ARABIC.test(parts[i - 1]!)) parts.splice(i - 1, 2, parts[i - 1]! + parts[i]!);
   return parts;
 }
 

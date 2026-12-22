@@ -153,7 +153,7 @@ These come from `@klaudestudio/numeric-text`, or from `/core` with no DOM code.
 | Export | What it does |
 | --- | --- |
 | `diff(from, to)` | Returns `{ prefix, suffix, from, to }`: the shared leading and trailing graphemes, and what's left of each string. |
-| `graphemes(text)` | Splits text into the pieces that roll: user-perceived characters (`Intl.Segmenter`), with joined Arabic letters kept together. |
+| `graphemes(text)` | Splits text into the pieces that roll: user-perceived characters (`Intl.Segmenter`), with Arabic words kept whole. |
 | `rollsUp(from, to, trend?)` | The direction rule described under `trend`. |
 | `spring(t, duration, bounce)` | Position of a SwiftUI `.spring(duration:bounce:)` at `t` seconds. |
 | `settleTime(duration, bounce)` | Seconds until that spring stays within 0.1 % of its target. |
@@ -201,7 +201,7 @@ Current Safari, Chrome, Edge and Firefox. The animation needs the Web Animations
 - **Updates apply in a microtask.** Several in the same tick become one transition, and many elements are measured in one layout pass. `value` is up to date right away.
 - **Line breaks count.** `"Total\n1,234"` shows on two lines. In HTML source, whitespace is collapsed as usual.
 - **Off-screen means outside the viewport.** Something scrolled out of view inside a smaller scrolling box still animates.
-- **Arabic rolls by joined letters.** SwiftUI rolls single letters there; browsers draw them wrongly once they're apart.
+- **Arabic rolls word by word.** SwiftUI rolls single letters there; browsers draw them wrongly once they're apart. Digits still roll one by one.
 - **Don't wrap the value** in your own keyed element or animate it with another library. Just change `value`.
 
 ## For AI coding agents
