@@ -85,7 +85,9 @@ export class KkNumericText extends (globalThis.HTMLElement ?? (class {} as typeo
 }
 
 export function defineNumericText(tag = "kk-numeric-text") {
-  if (typeof customElements !== "undefined" && !customElements.get(tag)) customElements.define(tag, KkNumericText);
+  if (typeof customElements === "undefined" || customElements.get(tag)) return;
+  // Each tag needs its own constructor in the registry.
+  customElements.define(tag, tag === "kk-numeric-text" ? KkNumericText : class extends KkNumericText {});
 }
 
 defineNumericText();

@@ -5,7 +5,7 @@ description: Animate changing numbers/text like SwiftUI's .contentTransition(.nu
 
 # @klaudestudio/numeric-text
 
-Rolls changed glyphs like SwiftUI's `numericText` transition: it keeps the common prefix and suffix, staggers left to right by position, and shrinks and blurs leaving glyphs as they lift away while new ones rise from below. Zero dependencies, about 5.3 kB gz, WAAPI only.
+Rolls changed glyphs like SwiftUI's `numericText` transition: it keeps the common prefix and suffix, staggers left to right by position, and shrinks and blurs leaving glyphs as they lift away while new ones rise from below. Zero dependencies, about 7 KiB gz, WAAPI only.
 
 ## Install
 
@@ -37,7 +37,7 @@ npm i @klaudestudio/numeric-text
 
 ## Rules
 
-- Style it like normal text: font, size and colour are inherited. It works inline and keeps the baseline. Only `white-space` is set on the element; it keeps its own `display`, so a `span` stays inline (add `inline-block` if it needs vertical margins).
+- Style it like normal text: font, size and colour are inherited. It works inline and keeps the baseline. A `span` stays inline by default. With `wrap`, inline hosts become `inline-block` until wrapping is disabled.
 - Off-screen elements swap without animating, so there's no need for your own visibility checks.
 - Update it as often as you like: a change mid-roll carries on from the current pose.
 - Pass the **formatted** string you want shown, or a number with `format`. Don't hand-format the number and also pass `format`.

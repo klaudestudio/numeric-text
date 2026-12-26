@@ -52,11 +52,16 @@ const ARABIC = /^(?=\p{L})\p{Script_Extensions=Arabic}/u;
 
 /** Split into the pieces that roll: user-perceived characters, with Arabic words kept whole. */
 export function graphemes(text: string): string[] {
+  // CRLF is the only multi-code-point grapheme in ASCII.
+  if (!/[^\x00-\x7f]|\r\n/.test(text)) return text.split("");
   if (segmenter === undefined) {
     const Seg = (Intl as unknown as { Segmenter?: typeof Intl.Segmenter }).Segmenter;
     segmenter = Seg ? new Seg(undefined, { granularity: "grapheme" }) : null;
   }
-  const parts = segmenter ? Array.from(segmenter.segment(text), (s) => s.segment) : Array.from(text);
+  // Without Segmenter, preserve common combining marks, flags and emoji sequences.
+  const parts = segmenter
+    ? Array.from(segmenter.segment(text), (s) => s.segment)
+    : text.match(/\r\n|\p{Regional_Indicator}{2}|.(?:[\p{M}\p{Emoji_Modifier}\u200c]|\u200d.)*/gsu) ?? [];
   // Arabic letters join and tuck under each other, and no browser keeps that up once they're apart
   for (let i = parts.length - 1; i > 0; i--)
     if (ARABIC.test(parts[i]!) && ARABIC.test(parts[i - 1]!)) parts.splice(i - 1, 2, parts[i - 1]! + parts[i]!);
@@ -147,7 +152,8 @@ export function rollsUp(from: string, to: string, trend: Trend = "auto"): boolea
  */
 export function spring(t: number, duration: number, bounce: number): number {
   if (t <= 0) return 0;
-  if (!(duration > 0)) return 1;
+  // At subnormal durations the angular frequency can overflow even for finite input.
+  if (!(duration >= 1e-300)) return 1;
   const w0 = (2 * Math.PI) / duration;
   const zeta = bounce >= 0 ? 1 - bounce : 1 / Math.max(1e-6, 1 + bounce);
   if (zeta >= 1) {
@@ -166,6 +172,10 @@ const settled = new Map<string, number>();
 
 /** Time (s) after which the spring stays within `eps` of 1. */
 export function settleTime(duration: number, bounce: number, eps = 0.001): number {
+  // Allow room for up to eight periods, then conversion to milliseconds.
+  if (!Number.isFinite(duration * 10000) || !(bounce >= -1 && bounce <= 1)) throw new RangeError("Invalid spring");
+  // A spring scales linearly in time. Limit the 240 Hz scan to a fixed amount of work.
+  if (duration > 4) return settleTime(4, bounce, eps) * (duration / 4);
   const key = `${duration},${bounce},${eps}`;
   let v = settled.get(key);
   if (v === undefined) {
@@ -180,16 +190,20 @@ export function settleTime(duration: number, bounce: number, eps = 0.001): numbe
 }
 
 const r4 = (v: number) => Math.round(v * 10000) / 10000;
+const samples = (n: number) => Math.max(1, Math.min(4096, Math.floor(n) || 1));
+
+function linear(points: number, sample: (i: number) => number): string {
+  const stops = [];
+  for (let i = 0; i <= points; i++) stops.push(r4(sample(i)));
+  return `linear(${stops})`;
+}
 
 /** CSS `linear()` easing that reproduces the spring over `settleTime`. */
 export function springEasing(duration: number, bounce: number, points = 40): { easing: string; seconds: number } {
+  points = samples(points);
   const seconds = settleTime(duration, bounce);
-  const stops: string[] = [];
-  for (let i = 0; i <= points; i++) {
-    const v = i === points ? 1 : spring((i / points) * seconds, duration, bounce);
-    stops.push(String(r4(v)));
-  }
-  return { easing: `linear(${stops.join(",")})`, seconds };
+  const easing = linear(points, (i) => i === points ? 1 : spring((i / points) * seconds, duration, bounce));
+  return { easing, seconds };
 }
 
 /**
@@ -197,12 +211,53 @@ export function springEasing(duration: number, bounce: number, points = 40): { e
  * curve stops there: the end value is wherever the spring has got to.
  */
 export function curveTiming(cv: Curve, k = 1, cut = Infinity, points = 32): { from: number; to: number; easing: string; ms: number; delay: number } {
+  points = samples(points);
   const d = cv.duration * k;
   const win = Math.max(1 / 240, Math.min(settleTime(d, cv.bounce), cut - cv.delay * k));
   const end = spring(win, d, cv.bounce) || 1;
-  const stops: string[] = [];
-  for (let i = 0; i <= points; i++) stops.push(String(r4(spring((i / points) * win, d, cv.bounce) / end)));
-  return { from: cv.from, to: cv.from + (cv.to - cv.from) * end, easing: `linear(${stops.join(",")})`, ms: win * 1000, delay: cv.delay * k * 1000 };
+  const easing = linear(points, (i) => spring((i / points) * win, d, cv.bounce) / end);
+  return { from: cv.from, to: cv.from + (cv.to - cv.from) * end, easing, ms: win * 1000, delay: cv.delay * k * 1000 };
+}
+
+export const KEYS = ["y", "scale", "blur", "opacity"] as const;
+
+function timings(duration: number, exit: GlyphMotion, enter: GlyphMotion) {
+  const k = duration / DEFAULT_MOTION.duration;
+  const fade = curveTiming(exit.opacity, k);
+  const cut = (fade.ms + fade.delay) / 1000;
+  const { seconds, easing } = springEasing(duration, 0, 96);
+  const velocity = linear(96, (i) => {
+    const t = i * seconds * 2 * Math.PI / (96 * duration);
+    return i === 96 ? 0 : t * Math.exp(-t);
+  });
+  return {
+    exitTimings: KEYS.map((p) => curveTiming(exit[p], k, cut)),
+    enterTimings: KEYS.map((p) => curveTiming(enter[p], k)),
+    seconds, easing, velocity,
+  };
+}
+
+const timingCache = new Map<number | string, ReturnType<typeof timings>>();
+
+// Use only the curve numbers. Equivalent objects can reuse parsed effects,
+// mutations take effect immediately, and caller metadata is never traversed.
+function signature(motion: GlyphMotion) {
+  return KEYS.map((p) => {
+    const c = motion[p];
+    return [c.from, c.to, c.duration, c.bounce, c.delay];
+  });
+}
+
+export function motionTimings(duration: number, exit: GlyphMotion, enter: GlyphMotion) {
+  const key = exit === DEFAULT_MOTION.exit && enter === DEFAULT_MOTION.enter
+    ? duration
+    : [duration, signature(exit), signature(enter)].join();
+  let result = timingCache.get(key);
+  if (!result) {
+    if (timingCache.size >= 16) timingCache.clear();
+    timingCache.set(key, (result = timings(duration, exit, enter)));
+  }
+  return result;
 }
 
 /**

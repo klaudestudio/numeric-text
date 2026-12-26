@@ -48,9 +48,11 @@ export const CASES: [label: string, values: string[]][] = [
   ["accents", ["résumé", "resume"]],
   ["Hebrew", ["בוקר טוב", "ערב טוב", "בוקר אור"]],
   ["Hebrew with a number", ["יש 3 פריטים", "יש 12 פריטים"]],
+  ["Hebrew with Latin currency", ["מחיר: USD 9.50", "מחיר: USD 12.00"]],
   ["Arabic", ["مرحبا", "مرحبتين"]],
   ["Arabic words", ["صباح الخير", "صباح النور"]],
   ["Arabic with a number", ["مرحبا ١", "مرحبا ٢"]],
+  ["Arabic with Latin digits", ["Total: 9 ريال", "Total: 100 ريال"]],
   ["Arabic lam-alef", ["سلام", "كلام", "سلامة"]],
 ];
 

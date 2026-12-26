@@ -8,12 +8,12 @@ SwiftUI's `.contentTransition(.numericText())` for the web. When the text change
 **[Examples and playground](https://numeric-text.klaude.studio)** · **[Docs](https://numeric-text.klaude.studio/docs)** · **[Frame-by-frame comparison with SwiftUI](https://numeric-text.klaude.studio/#compare)**
 
 [![npm](https://img.shields.io/npm/v/@klaudestudio/numeric-text?color=171717&label=npm)](https://www.npmjs.com/package/@klaudestudio/numeric-text)
-![gzip](https://img.shields.io/badge/gzip-5.3%20kB-171717)
+![gzip](https://img.shields.io/badge/gzip-7.0%20KiB-171717)
 ![dependencies](https://img.shields.io/badge/dependencies-0-171717)
 
 - **Measured, not eyeballed.** Every curve is fitted to SwiftUI frames recorded at 120 fps in the iOS 26 Simulator.
 - **Any framework.** It ships as a custom element, a React component, and a plain function that works on any element.
-- **Light.** About 5.3 kB gzipped (5.8 kB for the custom element), with no dependencies and no `requestAnimationFrame` loop. Everything runs on the Web Animations API.
+- **Light.** About 7.0 KiB gzipped (7.5 KiB for the custom element), with no dependencies and no `requestAnimationFrame` loop. Everything runs on the Web Animations API.
 - **Interruptible.** Change the value mid-roll and the glyphs carry on from where they are, as in SwiftUI. Nothing snaps or restarts.
 - **Idle when nobody's looking.** Off-screen elements and background tabs swap the text instead of animating it.
 - **Plain text at rest.** Glyphs are split into spans only while they move, so selection, copy, kerning and SSR all behave normally.
@@ -41,20 +41,29 @@ npm i @klaudestudio/numeric-text
 
 ### HTML (custom element)
 
+Paste this into an HTML file to try it without a build step. The initial value is plain text, so it shows before JavaScript loads.
+
 ```html
-<script type="module">
-  import "@klaudestudio/numeric-text/element";
-</script>
-
 <kk-numeric-text id="count">1,234</kk-numeric-text>
+<button type="button" id="add">Add one</button>
 
 <script type="module">
+  import "https://cdn.jsdelivr.net/npm/@klaudestudio/numeric-text@0.3.0/dist/element.js";
+
   const el = document.getElementById("count");
-  el.value = "1,235"; // rolls
+  el.options = { locale: "en-US" };
+  let count = 1234;
+  document.getElementById("add").onclick = () => {
+    el.value = ++count;
+  };
 </script>
 ```
 
-The text inside the element is the first value. It's readable and indexable before any JavaScript runs.
+With a bundler, install the package and replace the CDN import with this line in your client entry point.
+
+```js
+import "@klaudestudio/numeric-text/element";
+```
 
 ### React
 
@@ -81,13 +90,14 @@ text.update("43 points");
 
 ## Frameworks
 
-The custom element works anywhere. Import `@klaudestudio/numeric-text/element` once, then:
+Import `@klaudestudio/numeric-text/element` once in your client code. Bind the `value` property to pass a number through to `Intl.NumberFormat`. HTML attributes always pass strings.
 
 | Framework | Usage |
 | --- | --- |
-| **Vue** | `<kk-numeric-text :value="count" />`. Tell the compiler about the tag: `compilerOptions.isCustomElement = (tag) => tag.startsWith("kk-")`. |
-| **Svelte** | `<kk-numeric-text value={count} />` |
+| **Vue** | `<kk-numeric-text :value.prop="count" />`. Set `compilerOptions.isCustomElement = (tag) => tag === "kk-numeric-text"` in the Vue compiler config. |
+| **Svelte** | `<kk-numeric-text value={count}></kk-numeric-text>` |
 | **Solid** | `<kk-numeric-text prop:value={count()} />` |
+| **Astro** | Use the HTML example above with a plain `<script>` and the npm import. Astro bundles the script without a `client:*` directive. |
 | **Angular** | `<kk-numeric-text [value]="count"></kk-numeric-text>`, with `schemas: [CUSTOM_ELEMENTS_SCHEMA]` |
 | **Next.js / RSC** | `@klaudestudio/numeric-text/react` already starts with `"use client"`. Server Components can render it directly, and the first value is server-rendered. |
 
@@ -144,7 +154,7 @@ type NumericTextHandle = {
 | `wrap` | `false` | Lets long text wrap at its container's edge. An inline element becomes `inline-block`. |
 | `onRollStart` | none | `({ from, to }) => void`, when glyphs start to move. Not called when the text just swaps. |
 | `onRollEnd` | none | `({ value, animated }) => void`, once per roll, when the element holds plain text again. `animated` is `false` when the text just swapped: off-screen, reduced motion, `duration: 0`. An interrupted roll ends once, with the last value. |
-| `motion` | fitted | `{ exit?, enter? }`: replaces the fitted per-property curves. This is an escape hatch; see `DEFAULT_MOTION`. |
+| `motion` | fitted | `{ exit?, enter? }`: replaces the fitted per-property curves. Copy `DEFAULT_MOTION` before editing it. Counters with matching curve values share timing calculations. |
 
 ### Lower-level exports
 
@@ -190,17 +200,31 @@ Measured in Safari: single digits are at the noise floor. That floor is the diff
 
 ## Browser support
 
-Current Safari, Chrome, Edge and Firefox. The animation needs the Web Animations API, the individual `translate` and `scale` properties, and `linear()` easing (Safari 17.2+, Chrome 113+, Firefox 112+). Older browsers swap the text without animating. Where `Intl.Segmenter` is missing, it falls back to splitting by code point.
+Current Safari, Chrome, Edge and Firefox use the fitted curves with CSS `linear()` easing and individual transforms. Engines with the Web Animations API that lack these CSS features use sampled keyframes. The fallback approximates the curves and simplifies interruptions. Without `Element.animate`, updates swap the text immediately. The distributed modules target ES2022. Server-rendered text stays readable without JavaScript.
+
+Where `Intl.Segmenter` is missing, the fallback keeps common combining marks, flags, skin tones and joined emoji together. It does not implement every Unicode grapheme boundary.
+
+### Testing and performance
+
+Run `pnpm build` first. With the Playwright browsers installed, `pnpm test:all` runs the suite in Chromium, Firefox and WebKit. `pnpm test:mobile` checks rapid updates, blur and reduced motion with Pixel 7 and iPhone 14 emulation. This covers mobile browser settings, with physical devices and embedded WebViews still requiring separate validation.
+
+`pnpm bench` measures two kinds of work in headless Chromium.
+
+- **Single updates** measure preparation through the microtask flush for 100 visible counters, excluding paint and compositing. The custom scenario gives each counter a separate copy of the same modified entrance curve. The target for a one-digit change is a median below 5 ms.
+- **Sustained updates** alternate between `1 USD` and `100 USD` for 25 or 100 counters. After 60 warm-up frames, the benchmark measures 120 frame intervals. FPS uses total elapsed time. The table distinguishes values changing every frame from changes every sixth frame. Both run the same full animation. These intervals include browser scheduling and rendering work. They cannot establish the presentation rate on another device.
+
+Compare results on the same machine. Animation counts are sampled. Each workload checks for leftover animations and glyph layers after teardown. `pnpm size` enforces gzip limits of 7 KiB for the DOM entry, 7.25 KiB for React and 7.5 KiB for the custom element.
 
 ## Gotchas
 
 - **Style it like normal text.** Font, size, colour and weight are inherited, and it sits on the baseline inline.
 - **Pass the text you want to show,** or pass a number together with `format`. Don't format the number yourself and also pass `format`.
 - **Tabular figures are up to you.** SwiftUI doesn't force them, so neither does this. Add `font-variant-numeric: tabular-nums` if you want a fixed width.
-- **Your CSS stays yours.** Only `white-space: pre` is set on the element, so the text doesn't wrap unless you pass `wrap`. It keeps its own `display`, `position`, padding and alignment.
-- **Updates apply in a microtask.** Several in the same tick become one transition, and many elements are measured in one layout pass. `value` is up to date right away.
+- **Your CSS stays yours.** By default the host uses `white-space: pre`. With `wrap`, inline hosts become `inline-block` until wrapping is disabled or the handle is destroyed.
+- **Updates apply in a microtask.** Several in the same tick become one transition, and measurements are batched across elements. Wrapped text needs a second pass. `value` is up to date right away.
 - **Line breaks count.** `"Total\n1,234"` shows on two lines. In HTML source, whitespace is collapsed as usual.
-- **Off-screen means outside the viewport.** Something scrolled out of view inside a smaller scrolling box still animates.
+- **Visibility.** Counters outside the viewport swap immediately. Inside scrolling containers, this also applies once `IntersectionObserver` reports that the counter is fully clipped.
+- **Layout changes.** Window resizing, font loading completion and changes to a wrapped counter’s parent width end an active roll early. External animation cancellation does the same. The latest text reflows immediately and `onRollEnd` receives `animated: false`.
 - **Arabic rolls word by word.** SwiftUI rolls single letters there; browsers draw them wrongly once they're apart. Digits still roll one by one.
 - **Don't wrap the value** in your own keyed element or animate it with another library. Just change `value`.
 

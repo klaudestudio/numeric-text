@@ -129,3 +129,21 @@ describe("wrap", () => {
     expect(el.innerHTML).toBe(long[2]);
   });
 });
+
+it("keeps split numeric runs aligned through interrupted insertions and deletions", async () => {
+  const { el, t } = mount("123,456.78", { css: "font:32px system-ui" });
+  const reference = el.cloneNode(false) as HTMLElement;
+  el.parentElement!.append(reference);
+  for (const value of ["123,456.79", "123,466.79", "9,123,466.79", "9,123,466.7", "9,466.7", "466.7"]) {
+    t.update(value);
+    await flushed();
+    seek(el, 1e5);
+    const actual = visible(el);
+    el.style.display = "none";
+    reference.textContent = value;
+    same(actual, letters(reference), value);
+    reference.textContent = "";
+    el.style.display = "";
+  }
+  t.destroy();
+});

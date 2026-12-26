@@ -8,7 +8,7 @@ early.textContent = "1";
 early.value = "7";
 early.options = { trend: "down" };
 document.body.append(early);
-await import("../../src/element");
+const { defineNumericText } = await import("../../src/element");
 
 const make = (setup: (el: KkNumericText) => void = () => {}) => {
   const el = document.createElement("kk-numeric-text");
@@ -33,6 +33,22 @@ describe("<kk-numeric-text>", () => {
     expect(await direction(early, "8")).toBe("down");
     await finish(early);
     expect(early.innerHTML).toBe("8");
+  });
+
+  it("registers aliases once and keeps their value bindings", async () => {
+    for (const tag of ["my-score", "my-price"]) {
+      defineNumericText(tag);
+      defineNumericText(tag);
+      const el = document.createElement(tag) as KkNumericText;
+      el.setAttribute("value", "1");
+      document.body.append(el);
+      expect(el.value).toBe("1");
+      el.value = "2";
+      await flushed();
+      expect(glyphs(el)).toHaveLength(2);
+      await finish(el);
+      expect(el.innerHTML).toBe("2");
+    }
   });
 
   it("shows its first value without rolling", async () => {

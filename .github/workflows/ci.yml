@@ -37,3 +37,7 @@ jobs:
       - run: pnpm test
         env:
           BROWSERS: ${{ matrix.browser }}
+      - if: matrix.browser != 'firefox'
+        run: pnpm build && pnpm test:mobile
+        env:
+          BROWSERS: ${{ matrix.browser }}

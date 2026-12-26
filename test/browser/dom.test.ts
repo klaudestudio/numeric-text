@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_MOTION, motionTimings } from "../../src/core";
 import { createNumericText } from "../../src/dom";
 import { anims, finish, flushed, glyph, glyphs, mount, pose, seek, textRect } from "./util";
 
@@ -24,6 +25,22 @@ describe("a transition", () => {
     await flushed();
     const delays = anims(el).map((a) => Number(a.effect!.getTiming().delay));
     expect(Math.max(...delays)).toBeLessThan(30);
+  });
+
+  it("keeps stagger and direction independent across cloned animation effects", async () => {
+    const a = mount("12", { trend: "up", stagger: 0.2 });
+    const b = mount("12", { trend: "down", stagger: 0 });
+    a.t.update("34");
+    b.t.update("34");
+    await flushed();
+    const delays = (el: Element) => glyph(el, "4").getAnimations().map((a) => a.effect!.getTiming().delay!);
+    expect(Math.max(...delays(a.el)) - Math.max(...delays(b.el))).toBeCloseTo(200);
+    seek(a.el, 0);
+    seek(b.el, 0);
+    expect(pose(glyph(a.el, "3")).y).toBeGreaterThan(0);
+    expect(pose(glyph(b.el, "3")).y).toBeLessThan(0);
+    a.t.destroy();
+    b.t.destroy();
   });
 
   it("ends by itself", async () => {
@@ -87,18 +104,36 @@ describe("a transition", () => {
 });
 
 describe("falls back to a plain swap", () => {
-  it.each([0, -1, NaN])("with duration %s", (duration) => {
+  it.each([0, -1, NaN, Infinity])("with duration %s", (duration) => {
     const { el, t } = mount("1", { duration });
     t.update("2");
     expect(el.innerHTML).toBe("2");
   });
-  it("without linear() easing", async () => {
+  it("without WAAPI", () => {
+    const animate = Element.prototype.animate;
+    try {
+      Object.defineProperty(Element.prototype, "animate", { value: undefined, configurable: true });
+      const { el, t } = mount("1");
+      t.update("2");
+      expect(el.innerHTML).toBe("2");
+    } finally {
+      Object.defineProperty(Element.prototype, "animate", { value: animate, writable: true, configurable: true });
+    }
+  });
+  it("uses sampled keyframes without linear() easing", async () => {
     const supports = CSS.supports.bind(CSS);
     vi.spyOn(CSS, "supports").mockImplementation(((p: string, v: string) => !v?.startsWith("linear(") && supports(p, v)) as typeof CSS.supports);
     vi.resetModules();
     const fresh = (await import("../../src/dom?old-browser" as string)) as typeof import("../../src/dom");
     const { el } = mount("1");
-    fresh.createNumericText(el).update("2");
+    const h = fresh.createNumericText(el);
+    h.update("2");
+    await flushed();
+    const frames = (anims(el)[0]!.effect as KeyframeEffect).getKeyframes();
+    expect(frames.length).toBeGreaterThan(10);
+    expect(frames[0]!.transform).toContain("scale");
+    await finish(el);
+    h.destroy();
     expect(el.innerHTML).toBe("2");
   });
   it("with reduced motion, unless told not to", async () => {
@@ -135,6 +170,7 @@ describe("falls back to a plain swap", () => {
 describe("leaves the host's own CSS alone", () => {
   const layouts: Record<string, { css?: string; parent?: string }> = {
     inline: {},
+    "indented block": { css: "display:block;text-indent:20px" },
     absolute: { css: "position:absolute;right:20px;top:30px", parent: "position:relative;width:400px;height:200px" },
     "centred block": { css: "display:block;text-align:center", parent: "width:400px" },
     "right-aligned block": { css: "display:block;text-align:right", parent: "width:400px" },
@@ -185,6 +221,78 @@ describe("a change half-way", () => {
   const near = (a: ReturnType<typeof pose>, b: ReturnType<typeof pose>) => {
     for (const k of Object.keys(a) as (keyof typeof a)[]) expect(Math.abs(a[k] - b[k]), k).toBeLessThan(0.02);
   };
+
+  it("drops an interrupted digit before its stagger has made it visible", async () => {
+    const { el, t } = mount("12", { stagger: 0.2 });
+    t.update("34");
+    await flushed();
+    seek(el, 80);
+    expect(pose(glyph(el, "4")).opacity).toBe(0);
+    t.update("56");
+    await flushed();
+    expect(glyphs(el).map((g) => g.textContent)).not.toContain("4");
+    expect(glyph(el, "3").isConnected).toBe(true);
+    await finish(el);
+    expect(el.innerHTML).toBe("56");
+  });
+
+  it("keeps custom arrivals that start visible even during a delay", async () => {
+    const enter = structuredClone(DEFAULT_MOTION.enter);
+    enter.opacity.from = 0.5;
+    const { el, t } = mount("12", { stagger: 0.2, motion: { enter } });
+    t.update("34");
+    await flushed();
+    seek(el, 80);
+    const digit = glyph(el, "4");
+    expect(pose(digit).opacity).toBeCloseTo(0.5);
+    t.update("56");
+    await flushed();
+    expect(digit.isConnected).toBe(true);
+    expect(pose(digit).opacity).toBeCloseTo(0.5);
+    t.destroy();
+  });
+
+  it("matches four independent curves, including negative delays and interrupted motion", async () => {
+    const { el, t, wrap } = mount("1");
+    const ref = wrap.appendChild(document.createElement("span"));
+    ref.style.display = "inline-block";
+    const { enterTimings, exitTimings } = motionTimings(0.5, DEFAULT_MOTION.exit, DEFAULT_MOTION.enter);
+    const props = [
+      (v: number) => ({ translate: `0 ${v}em` }),
+      (v: number) => ({ scale: String(v) }),
+      (v: number) => ({ filter: `blur(${Math.max(0, v)}em)` }),
+      (v: number) => ({ opacity: Math.max(0, Math.min(1, v)) }),
+    ];
+    const reference = (enter: boolean) => (enter ? enterTimings : exitTimings).map((curve, i) => {
+      const frame = props[i]!;
+      const frames = enter ? [frame(curve.from), frame(curve.to)] : [frame(curve.to)];
+      return ref.animate(frames, { duration: curve.ms, delay: curve.delay, easing: curve.easing, fill: "both" });
+    });
+    t.update("2");
+    await flushed();
+    const digit = glyph(el, "2");
+    const entering = [...digit.getAnimations(), ...reference(true)];
+    const check = (animations: Animation[], time: number) => {
+      for (const a of animations) {
+        a.pause();
+        a.currentTime = time;
+      }
+    };
+    for (const ms of [0, 10, 30, 70, 120, 270, 490, 850, 110]) {
+      check(entering, ms);
+      near(pose(digit), pose(ref));
+    }
+    t.update("3");
+    await flushed();
+    const leaving = [...digit.getAnimations().filter((a) => !entering.includes(a)), ...reference(false)];
+    for (const ms of [0, 10, 50, 100, 200, 300]) {
+      check(entering, 110 + ms);
+      check(leaving, ms);
+      near(pose(digit), pose(ref));
+    }
+    t.destroy();
+    ref.remove();
+  });
 
   it("carries on from the glyphs' current pose", async () => {
     const { el, t } = mount("1");
@@ -299,5 +407,63 @@ describe("options", () => {
     t.update("2");
     await flushed();
     expect(glyphs(el)).toHaveLength(2);
+  });
+});
+
+describe("browser lifecycle", () => {
+  it("restores inline layout when wrapping is disabled", () => {
+    const { el, t } = mount("1", { wrap: true });
+    expect(el.style.display).toBe("inline-block");
+    t.configure({ wrap: false });
+    expect(el.style.display).toBe("");
+  });
+
+  it("settles an externally cancelled roll exactly once", async () => {
+    const onRollEnd = vi.fn();
+    const { el, t } = mount("123", { onRollEnd });
+    t.update("456");
+    await flushed();
+    for (const a of anims(el)) a.cancel();
+    await vi.waitFor(() => expect(el.innerHTML).toBe("456"));
+    expect(onRollEnd.mock.calls).toEqual([[{ value: "456", animated: false }]]);
+    t.update("789");
+    await flushed();
+    expect(anims(el).length).toBeGreaterThan(0);
+  });
+
+  it.each(["resize", "loadingdone"])("restores plain text on %s", async (type) => {
+    const { el, t } = mount("1");
+    t.update("2");
+    await flushed();
+    expect(anims(el).length).toBeGreaterThan(0);
+    (type === "resize" ? window : document.fonts).dispatchEvent(new Event(type));
+    expect(el.innerHTML).toBe("2");
+  });
+
+  it("reflows wrapped text after its container changes width", async () => {
+    const { el, t, wrap } = mount("Old text", { wrap: true, parent: "width:320px", duration: 5 });
+    t.update("This text needs another line");
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+    expect(anims(el).length).toBeGreaterThan(0);
+    wrap.style.width = "100px";
+    await vi.waitFor(() => expect(el.innerHTML).toBe("This text needs another line"));
+  });
+
+  it("skips clipped counters until they scroll into view", async () => {
+    const { el, t, wrap } = mount("1", { parent: "height:60px;overflow:auto", css: "display:block;margin-top:150px" });
+    const observed = () => new Promise<void>((resolve) => {
+      const observer = new IntersectionObserver(() => { observer.disconnect(); requestAnimationFrame(() => resolve()); });
+      observer.observe(el);
+    });
+    await observed();
+    t.update("2");
+    await flushed();
+    expect(el.innerHTML).toBe("2");
+    wrap.scrollTop = 150;
+    await observed();
+    t.update("3");
+    await flushed();
+    expect(anims(el).length).toBeGreaterThan(0);
   });
 });

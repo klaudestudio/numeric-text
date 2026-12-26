@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.3.0
+
+**Performance**
+
+- Animate each rolling glyph with one effect while preserving the fitted translation, scale, blur and opacity curves. Reuse equivalent custom curves and parsed slide effects across counters.
+- Combine overlapping layout springs using their current position and velocity. Release finished slides, skip redundant digit measurements and batch wrapped updates.
+- Skip counters once a scrolling container fully clips them. Drop delayed arrivals replaced before they become visible.
+
+**Browser support**
+
+- Use sampled keyframes on older Web Animations engines. Preserve common emoji sequences and combining marks without `Intl.Segmenter`.
+- Restore plain text on external cancellation, font loading and layout changes. Restore inline layout when wrapping is disabled.
+- Add mobile emulation tests, a steady-state benchmark and a standalone HTML example.
+
+**Fixes**
+
+- Prevent jumps after idle periods and when moving text splits. Preserve the live animation when a callback redirects another counter mid-update.
+- Support custom element aliases and bound spring sampling for extreme durations.
+
 ## 0.2.1
 
 **Changed**

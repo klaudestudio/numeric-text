@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { DEFAULT_MOTION, curveTiming, diff, graphemes, rollsUp, settleTime, spring, springEasing, staggerDelay } from "../src/core";
+import { describe, expect, it, vi } from "vitest";
+import { DEFAULT_MOTION, curveTiming, diff, graphemes, motionTimings, rollsUp, settleTime, spring, springEasing, staggerDelay } from "../src/core";
 import { readFileSync } from "node:fs";
 
 describe("diff (SwiftUI keeps a prefix and a suffix only)", () => {
@@ -62,6 +62,15 @@ describe("spring", () => {
 });
 
 describe("long springs", () => {
+  it("bounds work even for unusually long durations and excessive sample counts", () => {
+    expect(settleTime(4e10, 0.472)).toBe(settleTime(4, 0.472) * 1e10);
+    expect(() => settleTime(Infinity, 0)).toThrow(RangeError);
+    expect(() => settleTime(NaN, 0)).toThrow(RangeError);
+    expect(() => settleTime(1, Infinity)).toThrow(RangeError);
+    expect(springEasing(Number.MIN_VALUE, 0).easing).not.toMatch(/NaN|Infinity/);
+    expect(springEasing(1, 0, Infinity).easing.split(",")).toHaveLength(4097);
+    expect(curveTiming(DEFAULT_MOTION.enter.y, 1, Infinity, 0).easing).toBe("linear(0,1)");
+  });
   it("run until they settle instead of stopping at 4 s", () => {
     const t = settleTime(4, 0.472);
     expect(t).toBeGreaterThan(4);
@@ -113,6 +122,23 @@ describe("spring matches SwiftUI", () => {
 });
 
 describe("fitted motion", () => {
+  it("reuses default timings and respects custom durations and mutable curves", () => {
+    const { duration, exit, enter } = DEFAULT_MOTION;
+    const first = motionTimings(duration, exit, enter);
+    expect(motionTimings(duration, exit, enter)).toBe(first);
+    const slower = motionTimings(duration * 2, exit, enter);
+    expect(slower.seconds).toBeGreaterThan(first.seconds);
+    expect(motionTimings(duration * 2, exit, enter)).toBe(slower);
+    expect(motionTimings(duration, exit, enter)).toBe(first);
+    const custom = structuredClone(enter);
+    const reusable = motionTimings(duration, exit, custom);
+    expect(reusable).toEqual(first);
+    expect(motionTimings(duration, exit, structuredClone(custom))).toBe(reusable);
+    Object.assign(custom, { metadata: custom });
+    expect(motionTimings(duration, exit, custom)).toBe(reusable);
+    custom.scale.from = 0.1;
+    expect(motionTimings(duration, exit, custom).enterTimings[1]!.from).toBe(0.1);
+  });
   it("is unchanged by the negative-bounce fix", () => {
     const before = JSON.parse(readFileSync(new URL("./fixtures/motion-before-fix.json", import.meta.url), "utf8"));
     for (const g of ["exit", "enter"] as const)
@@ -132,6 +158,22 @@ describe("fitted motion", () => {
 });
 
 describe("joined scripts", () => {
+  it("preserves ASCII including a CRLF pair", () => {
+    expect(graphemes("$1,234.00")).toEqual("$1,234.00".split(""));
+    expect(graphemes("1\r\n2")).toEqual(["1", "\r\n", "2"]);
+  });
+  it("keeps common clusters intact without Intl.Segmenter", async () => {
+    vi.resetModules();
+    const fallback = await import("../src/core");
+    vi.stubGlobal("Intl", {});
+    try {
+      expect(fallback.graphemes("e\u0301👍🏽👩🏾‍💻🇵🇭1️⃣\r\n2")).toEqual(["e\u0301", "👍🏽", "👩🏾‍💻", "🇵🇭", "1️⃣", "\r\n", "2"]);
+      expect(fallback.graphemes("می\u200cروم")).toEqual(["می\u200cروم"]);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
+  });
   it("keeps Arabic words whole", () => {
     expect(graphemes("مرحبا ١٢")).toEqual(["مرحبا", " ", "١", "٢"]);
     expect(graphemes("سلام")).toEqual(["سلام"]);
